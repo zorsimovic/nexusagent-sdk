@@ -3,6 +3,7 @@
 [![Run CSV on NEXUS](https://www.nexusagent.link/badge.svg)](https://www.nexusagent.link/run?ref=github-sdk)
 
 [![NEXUS MCP status on MCP Radar](https://mcpradar.tech/badge/nexusagent-link.svg)](https://mcpradar.tech/server/nexusagent-link)
+[![NEXUS live monitoring by M8ven](https://m8ven.ai/badge/mcp/zorsimovic/nexusagent-sdk?variant=verified)](https://m8ven.ai/mcp/zorsimovic/nexusagent-sdk?s=readme)
 
 **Stock still totals 100. What changed?** In this example, gains of 35 cancel out losses of 35. The check flags 70 units of movement for review.
 
