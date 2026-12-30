@@ -22,7 +22,10 @@ export async function verify(events) {
     }
     if (type === 'test:fail') rejected = true;
     if (type !== 'test:pass') continue;
-    if (complete || data.skip !== undefined || data.todo !== undefined) rejected = true;
+    if (complete || data.skip !== undefined || data.todo !== undefined) {
+      rejected = true;
+      continue;
+    }
     if (!required.includes(data.name)) continue;
     if (data.nesting !== 0 || data.details?.type !== 'test' || typeof data.file !== 'string' ||
         resolve(data.file) !== file || passed.has(data.name)) {

@@ -26,9 +26,20 @@ for(const [label,replacement] of Object.entries({
   test('count alone would miss '+label,async()=>{
     const events=[...replacement,...results.slice(1)];
     assert.ok(events.length>=3);
-    assert.equal((await verify([...events,end])).decision,'hold');
+    assert.deepEqual(await verify([...events,end]),
+      {schema:'nexus.pilot/v1',decision:'hold',required:3,passed:2});
   });
 }
+test('a required pass after the summary does not count',async()=>{
+  assert.deepEqual(await verify([...results.slice(1),end,results[0]]),
+    {schema:'nexus.pilot/v1',decision:'hold',required:3,passed:2});
+});
+test('unrelated skips and TODOs hold the pilot without erasing valid passes',async()=>{
+  for(const flags of [{skip:true},{todo:'later'}]){
+    assert.deepEqual(await verify([...results,pass('extra',flags),end]),
+      {schema:'nexus.pilot/v1',decision:'hold',required:3,passed:3});
+  }
+});
 test('rejects failures, repeated cases and incomplete event feeds',async()=>{
   for(const extra of [[],[end,end],[{type:'test:fail'},end],[results[1],end],[end,other]]){
     assert.equal((await verify([...results,...extra])).decision,'hold');
