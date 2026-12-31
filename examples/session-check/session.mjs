@@ -23,12 +23,15 @@ export function sessionTotal(rows, count_kind) {
     events.set(seq ?? null, total_events);
   }
 
-  let total = 0;
+  // Resolve ambiguity across the whole batch before adding any counts.
   for (const {reports, events} of sessions.values()) {
-    // Check the number of original reports, even if two have identical values.
     if (reports > 1 && (!count_kind || events.has(null))) {
       return {status: 'undetermined', value: null};
     }
+  }
+
+  let total = 0;
+  for (const {reports, events} of sessions.values()) {
     if (reports === 1 || count_kind === 'delta') {
       for (const n of events.values()) total = add(total, n);
     } else {

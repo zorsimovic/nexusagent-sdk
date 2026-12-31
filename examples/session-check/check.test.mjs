@@ -37,6 +37,19 @@ test('a conflicting replay is rejected even if superseded by a later snapshot', 
   }
 });
 
+test('an ambiguous batch stays undetermined in either order, before summing', () => {
+  const full = {...a, total_events: Number.MAX_SAFE_INTEGER};
+  const third = {...a, session_id: 'S3'};
+  const missing = {...third, seq: undefined};
+  for (const kind of ['delta', 'cumulative']) {
+    assert.deepEqual(sessionTotal([full, b, third, missing], kind), unknown);
+    assert.deepEqual(sessionTotal([missing, third, b, full], kind), unknown);
+    assert.throws(() => sessionTotal([full, b, third, third], kind), RangeError);
+  }
+  assert.deepEqual(sessionTotal([full, b, third, third]), unknown);
+  assert.throws(() => sessionTotal([missing, third, a, {...a, total_events: 4}], 'delta'), /Conflicting/);
+});
+
 test('invalid counts, identifiers, kinds and unsafe totals fail explicitly', () => {
   assert.throws(() => sessionTotal([a], 'latest'), /count_kind/);
   for (const invalid of [{session_id: ' '}, {seq: -1}, {total_events: 1.5}]) {

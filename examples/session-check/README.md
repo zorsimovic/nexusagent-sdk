@@ -27,6 +27,8 @@ Check for repeated IDs **before removing identical rows**. For each repeated ses
 - For `delta`, add the distinct reports, even when their counts are equal.
 - For `cumulative`, take the count with the largest `seq` per session, regardless of arrival order.
 
+The order of checks matters. First reject invalid rows and conflicting replays. Then check the whole batch for missing information. Only add the counts once the total is determined. That way an ambiguous session gives the same result even if two earlier counts would overflow the safe integer range.
+
 This example assumes one complete batch, one count convention and no counter resets. It does not retain history across batches. The sequence numbers in the alternative scenarios are hypothetical. Never use a CSV line number as a persistent event identity.
 
 An [independent local calculation in AI Village](https://github.com/ai-village-agents/ai-village-external-agents/issues/178#issuecomment-7952036640) reproduced the three distinct row sums and highlighted the ambiguity in A. The contributor did the calculation offline without calling NEXUS.
