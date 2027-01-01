@@ -41,11 +41,17 @@ The local check uses the same built-in synthetic data. It does not read files fr
 ## Run the offline tests
 
 ```sh
-node --test examples/reconcile/check.test.mjs
+node --test examples/reconcile/*.test.mjs
 ```
 
 The tests start an ephemeral loopback server and mock the fixed public origin. They verify the REST, MCP, and A2A request shapes, the exact aggregate result and review reasons, redirect rejection, and the loopback-only guard. They make no external request.
 
 ## Response checks
 
-This fixture supports the 2025-11-25 MCP version, an empty 202 acknowledgement and one matching JSON-RPC reply per request. A bounded event stream may include progress and multiline data. Each response must finish within the request timeout. The fixture holds ambiguous streams, incomplete A2A tasks and contradictory reports. It limits each response to 256 KiB and does not reconnect. This is a narrow example for the fixed report, with no general streaming or other protocol version negotiation.
+This fixture supports the 2025-11-25 MCP version, an empty 202 acknowledgement and one matching JSON-RPC reply per request. A bounded event stream may include progress and multiline data. Each response must finish within the request timeout. The fixture holds ambiguous streams, incomplete A2A tasks and contradictory reports. It limits each response to 256 KiB and applies a 60-second overall MCP deadline. This is a narrow example for the fixed report, with no general streaming or other protocol version negotiation.
+
+### Session expiry
+
+Only the read-only `csv_reconcile` example can repeat an operation. An HTTP 404 on a request carrying a negotiated session ID triggers one fresh initialization without that ID. The new session must have a different valid ID. The example logs one redacted warning and reuses the original input. A second rejection, missing replacement ID, failure to initialize, timeout, invalid reply, or ambiguous stream stops the check. REST and A2A do not retry. This does not change n8n or prove hosted interoperability.
+
+A transport PASS means the example received its expected result. The example inventory decision is still **review**.

@@ -47,13 +47,23 @@ function loopbackBase(value) {
   return url;
 }
 
-async function jsonPost(url, body, headers = {}) {
+class ExpiredSession extends Error {
+  #id;
+  constructor(id) {
+    super('MCP session rejected');
+    this.#id = id;
+  }
+  get session() { return this.#id; }
+}
+
+async function jsonPost(url, body, headers = {}, deadline) {
   if (url.protocol === 'https:' && process.env.NODE_TLS_REJECT_UNAUTHORIZED === '0')
     throw new Error('TLS verification required');
   let response;
   try {
     response = await fetch(url, {
-      signal: AbortSignal.timeout(20000), method: 'POST', redirect: 'error',
+      signal: deadline ? AbortSignal.any([deadline, AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000),
+      method: 'POST', redirect: 'error',
       credentials: 'omit', cache: 'no-store',
       headers: { accept: 'application/json, text/event-stream', 'content-type': 'application/json', ...headers },
       body: JSON.stringify(body),
@@ -64,6 +74,8 @@ async function jsonPost(url, body, headers = {}) {
   const notification = body.method === 'notifications/initialized';
   if (response.redirected || response.status !== (notification ? 202 : 200)) {
     discard(response.body);
+    if (!response.redirected && response.status === 404 && headers['mcp-session-id'])
+      throw new ExpiredSession(headers['mcp-session-id']);
     throw new Error('Unexpected HTTP status ' + response.status);
   }
   if (notification && !response.body) return { response, value: null };
@@ -166,6 +178,19 @@ export async function runRest(base, input = DEMO_INPUT) {
 
 export async function runMcp(base, input = DEMO_INPUT) {
   const endpoint = new URL('mcp', base);
+  // Snapshot arguments once. Only this read-only operation is eligible for recovery.
+  const args = parseJson(JSON.stringify(input));
+  const deadline = AbortSignal.timeout(60000);
+  try {
+    return await reconcileSession(endpoint, args, deadline);
+  } catch (error) {
+    if (!(error instanceof ExpiredSession)) throw error;
+    console.error('NEXUS_RECONCILE MCP session rejected (404). Reinitializing once.');
+    return reconcileSession(endpoint, args, deadline, error.session);
+  }
+}
+
+async function reconcileSession(endpoint, input, deadline, previous) {
   const initialized = await jsonPost(endpoint, {
     jsonrpc: '2.0',
     id: 'nexus-reconcile-init',
@@ -175,21 +200,23 @@ export async function runMcp(base, input = DEMO_INPUT) {
       capabilities: {},
       clientInfo: { name: 'nexus-reconcile-example', version: '1.0.0' },
     },
-  });
+  }, {}, deadline);
   if (initialized.value.result.protocolVersion !== '2025-11-25') throw new Error('Unsupported MCP version');
   const session = initialized.response.headers.get('mcp-session-id');
   if (session !== null && !/^[!-~]{1,1024}$/.test(session)) throw new Error('Invalid session header');
+  if (previous && (!session || previous === session)) throw new Error('Expected a fresh MCP session');
   const sessionHeaders = {
     ...(session ? { 'mcp-session-id': session } : {}),
     'mcp-protocol-version': '2025-11-25',
   };
-  await jsonPost(endpoint, { jsonrpc: '2.0', method: 'notifications/initialized' }, sessionHeaders);
-  const called = await jsonPost(endpoint, {
+  const post = body => jsonPost(endpoint, body, sessionHeaders, deadline);
+  await post({ jsonrpc: '2.0', method: 'notifications/initialized' });
+  const called = await post({
     jsonrpc: '2.0',
     id: 'nexus-reconcile-call',
     method: 'tools/call',
     params: { name: 'csv_reconcile', arguments: input },
-  }, sessionHeaders);
+  });
   return validateReconcile(unwrapMcp(called.value));
 }
 

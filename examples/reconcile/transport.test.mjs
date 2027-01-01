@@ -63,3 +63,51 @@ test('A2A refuses wrong sender, unfinished task, mixed messages and RPC errors',
     await assert.rejects(runA2a(base),safe);
   }
 });
+
+function sessionInit(id) {
+  return Response.json(init, { headers: id ? { 'mcp-session-id': id } : {} });
+}
+const expired = () => new Response(secret, {status:404});
+for (const stage of ['notification','call']) {
+  test('renews once after session 404 during ' + stage, async t => {
+    const calls = [], logs = [];
+    const queue = [sessionInit('old'), ...(stage === 'call' ? [notification()] : []), expired(),
+      sessionInit('new'),notification(),Response.json(response)];
+    t.mock.method(console,'error',line=>logs.push(line));
+    t.mock.method(globalThis,'fetch',async (_,options)=>{
+      calls.push([JSON.parse(options.body),options.headers['mcp-session-id']]);
+      return queue.shift();
+    });
+    assert.deepEqual(await runMcp(base), EXPECTED_RESULT);
+    assert.deepEqual(calls.map(c=>c[1]), [undefined,'old',...(stage === 'call' ? ['old'] : []),
+      undefined,'new','new']);
+    assert.equal(calls.at(-3)[0].method,'initialize');
+    assert.equal(calls.at(-2)[0].method,'notifications/initialized');
+    assert.equal(calls.at(-1)[0].params.name,'csv_reconcile');
+    if (stage === 'call') assert.deepEqual(calls[2][0],calls.at(-1)[0]);
+    assert.equal(logs.length,1);
+    assert.doesNotMatch(logs[0],/old|new|synthetic-sensitive-material/);
+  });
+}
+test('no replay on uncertain errors, sessionless 404, or repeated rejection',async t=>{
+  let queue;
+  t.mock.method(console,'error',()=>{});
+  t.mock.method(globalThis,'fetch',async()=>{
+    const item=queue.shift();
+    if(item instanceof Error) throw item;
+    return item;
+  });
+  for(const seq of [
+    [expired()],
+    [sessionInit(),notification(),expired()],
+    ...[new Error(secret),new Response(null,{status:503}),new Response(null,{status:429}),
+       Response.json({error:{code:404,message:secret}})].map(item=>[sessionInit('old'),notification(),item]),
+    [sessionInit('old'),expired(),sessionInit('old')],
+    [sessionInit('old'),expired(),sessionInit()],
+    [sessionInit('old'),notification(),expired(),sessionInit('new'),notification(),expired()]
+  ]) {
+    queue = [...seq, new Error('unexpected replay')];
+    await assert.rejects(runMcp(base),safe);
+    assert.equal(queue.length,1);
+  }
+});
