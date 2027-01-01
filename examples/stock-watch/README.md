@@ -1,5 +1,7 @@
 # Check stock movement before publishing a report
 
+[Verify export evidence and create a single local report per day](RELEASE.md). Use this optional command when your exporter provides independent controls.
+
 Two exports each total 100 units. Product C05 disappears and D09 appears. Across all products, increases of 35 offset decreases of 35. A totals-only check misses 70 units of gross change.
 
 Use Node.js 22+ from the SDK repository root. No packages, account or credentials are needed.

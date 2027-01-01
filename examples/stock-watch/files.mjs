@@ -16,7 +16,8 @@ export async function readSnapshot(path, maxBytes, seen) {
       seen.add(id);
     }
     if (info.size > BigInt(maxBytes)) throw new WatchError('Each CSV must be at most ' + maxBytes + ' UTF-8 bytes.');
-    const bytes = Buffer.alloc(maxBytes + 1);
+    // Size is already bounded above. One extra byte catches growth while reading.
+    const bytes = Buffer.alloc(Number(info.size) + 1);
     let length = 0;
     while (length < bytes.length) {
       const { bytesRead } = await file.read(bytes, length, bytes.length - length);
